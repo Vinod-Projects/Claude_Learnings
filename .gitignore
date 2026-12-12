@@ -35,6 +35,8 @@ pnpm-debug.log*
 .env.*
 !.env.example
 !**/.env.example
+!.env.vps.example
+!**/.env.vps.example
 
 # ---------- IDE / OS ----------
 .idea/

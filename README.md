@@ -207,6 +207,34 @@ docker compose up --build
 
 The backend container runs `alembic upgrade head` on start. Compose sets `DATABASE_URL`, `PUBLIC_APP_URL=http://localhost:3000` and `CORS_ORIGINS` for you; everything else comes from `backend/.env`.
 
+### VPS deployment behind Traefik
+
+This deployment uses the existing Traefik Docker provider and HTTPS certificate resolver. It requires Docker Compose 2.24.4 or newer, a DNS A record pointing the app hostname to the VPS, and Traefik entrypoint/resolver names matching the values in `.env`.
+
+On the VPS, clone the repository and create `.env` from the example. Set the real hostname and three production secrets; generate each secret locally on the VPS with `openssl rand -hex 32`. Do not commit or share `.env`. Set `TRAEFIK_ENTRYPOINT` and `TRAEFIK_CERT_RESOLVER` to the names configured in Traefik.
+
+The backend and frontend ports are not published to the public host in this mode. Traefik routes `https://APP_DOMAIN/api/*` to FastAPI and other paths to the React app. The API URL, CORS origin, and public share-link URL must all use the same HTTPS hostname.
+
+Create the images and containers, then find the gateway address of the Compose network:
+
+```bash
+cp .env.vps.example .env
+chmod 600 .env
+docker compose -f docker-compose.yml -f docker-compose.vps.yml config --quiet
+docker compose -f docker-compose.yml -f docker-compose.vps.yml build
+docker compose -f docker-compose.yml -f docker-compose.vps.yml create
+docker network inspect feedbackhub_default --format '{{range .IPAM.Config}}{{.Gateway}}{{end}}'
+```
+
+Set `FORWARDED_ALLOW_IPS` in `.env` to that gateway address. This is the host-side address Traefik uses to reach the app containers; Uvicorn uses it to accept forwarded client IPs. Then start the stack and inspect its logs:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.vps.yml up -d
+docker compose -f docker-compose.yml -f docker-compose.vps.yml logs --tail=100 backend frontend
+```
+
+Verify `https://APP_DOMAIN/` and `https://APP_DOMAIN/health`. Without `ANTHROPIC_API_KEY`, feedback collection still works but sentiment analysis is skipped. The VPS override uses Compose's `!override` tag to remove the base file's published ports; do not omit it when deploying behind Traefik.
+
 Hot-reload dev stack (Vite on http://localhost:5173, uvicorn `--reload`, source mounted):
 
 ```bash

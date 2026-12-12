@@ -1,0 +1,30 @@
+services:
+  backend:
+    environment:
+      PUBLIC_APP_URL: ${PUBLIC_APP_URL:?Set PUBLIC_APP_URL}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:?Set FORWARDED_ALLOW_IPS}
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_DOCKER_NETWORK:-feedbackhub_default}
+      "traefik.http.routers.feedbackhub-api.rule": "Host(`${APP_DOMAIN:?Set APP_DOMAIN}`) && (PathPrefix(`/api`) || Path(`/health`))"
+      traefik.http.routers.feedbackhub-api.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.feedbackhub-api.tls: "true"
+      traefik.http.routers.feedbackhub-api.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:?Set TRAEFIK_CERT_RESOLVER}
+      traefik.http.routers.feedbackhub-api.priority: "100"
+      traefik.http.services.feedbackhub-api.loadbalancer.server.port: "8000"
+    ports: !override []
+
+  frontend:
+    build:
+      args:
+        VITE_API_URL: ${VITE_API_URL:?Set VITE_API_URL}
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_DOCKER_NETWORK:-feedbackhub_default}
+      "traefik.http.routers.feedbackhub-frontend.rule": "Host(`${APP_DOMAIN:?Set APP_DOMAIN}`)"
+      traefik.http.routers.feedbackhub-frontend.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.feedbackhub-frontend.tls: "true"
+      traefik.http.routers.feedbackhub-frontend.tls.certresolver: ${TRAEFIK_CERT_RESOLVER:?Set TRAEFIK_CERT_RESOLVER}
+      traefik.http.services.feedbackhub-frontend.loadbalancer.server.port: "3000"
+    ports: !override []
