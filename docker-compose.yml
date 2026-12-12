@@ -1,0 +1,61 @@
+# FeedbackHub - production-like stack.
+#   docker compose up --build
+# Frontend: http://localhost:3000   API: http://localhost:8000   Docs: http://localhost:8000/docs
+# Required secrets come from the shell or a root .env file next to this compose file:
+#   SECRET_KEY (>= 32 random chars), IP_HASH_SALT, POSTGRES_PASSWORD
+# Optional: ANTHROPIC_API_KEY (AI analysis is skipped without it), FORWARDED_ALLOW_IPS
+# (IP of your TLS reverse proxy, so rate limits and QR links see the real client).
+# The backend runs with ENVIRONMENT=production and refuses to start with dev defaults.
+
+name: feedbackhub
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: feedbackhub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: feedbackhub
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    # No published port: only the backend reaches the database.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U feedbackhub -d feedbackhub"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+psycopg://feedbackhub:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/feedbackhub
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY to at least 32 random characters}
+      IP_HASH_SALT: ${IP_HASH_SALT:?Set IP_HASH_SALT}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-claude-opus-5-5}
+      FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+      PUBLIC_APP_URL: http://localhost:3000
+      CORS_ORIGINS: http://localhost:3000
+    ports:
+      - "8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+volumes:
+  postgres_data:
